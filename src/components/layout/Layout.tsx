@@ -1,0 +1,27 @@
+import { Outlet } from "react-router";
+import { Header } from "@/components/layout/Header";
+import { Footer } from "@/components/layout/Footer";
+import { BottomNav } from "@/components/layout/BottomNav";
+import { CartDrawer } from "@/components/cart/CartDrawer";
+import { useToast } from "@/context/ToastContext";
+
+export function Layout() {
+  const { message } = useToast();
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-page">
+      {message && (
+        <div className="fixed inset-x-0 top-0 z-[60] bg-brand-700 px-4 py-2.5 text-center text-xs font-bold text-white shadow-md">
+          {message}
+        </div>
+      )}
+      <Header />
+      <main className="flex-1 pb-16 md:pb-0">
+        <Outlet />
+      </main>
+      <Footer />
+      <BottomNav />
+      <CartDrawer />
+    </div>
+  );
+}

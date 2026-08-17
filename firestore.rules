@@ -1,0 +1,99 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Products collection
+    match /products/{productId} {
+      // Anyone can read products (public marketplace)
+      allow read: if true;
+
+      // Authenticated sellers can create products
+      allow create: if request.auth != null
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerName is string
+        && request.resource.data.sellerName != ''
+        && request.resource.data.keys().hasAll([
+          'name', 'description', 'price', 'quantity',
+          'marketId', 'marketName', 'imageUrl', 'sellerId',
+          'sellerName', 'category', 'unit', 'organic'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name != ''
+        && request.resource.data.description is string
+        && request.resource.data.description != ''
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity >= 0
+        && request.resource.data.marketId is string
+        && request.resource.data.marketId != ''
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl != '';
+
+      // Sellers can update their own products
+      // sellerId and sellerName must NOT be changed
+      allow update: if request.auth != null
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.sellerName == resource.data.sellerName
+        && request.resource.data.name is string
+        && request.resource.data.name != ''
+        && request.resource.data.description is string
+        && request.resource.data.description != ''
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity >= 0
+        && request.resource.data.marketId is string
+        && request.resource.data.marketId != '';
+
+      // Sellers can delete their own products
+      allow delete: if request.auth != null
+        && resource.data.sellerId == request.auth.uid;
+    }
+
+    // Orders collection
+    match /orders/{orderId} {
+      // Buyers can read their own orders; sellers can read orders addressed to them
+      allow read: if request.auth != null
+        && (resource.data.buyerId == request.auth.uid
+            || resource.data.sellerId == request.auth.uid);
+
+      // Authenticated users can create orders where buyerId matches their uid
+      // Status must be PENDING
+      // Items must be a non-empty list with required buyer and seller info
+      allow create: if request.auth != null
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.status == "PENDING"
+        && request.resource.data.keys().hasAll([
+          'buyerId', 'buyerName', 'buyerPhone', 'buyerAddress',
+          'sellerId', 'sellerName', 'sourceMarketId',
+          'destinationMarketId', 'items', 'status'
+        ])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.buyerName is string
+        && request.resource.data.buyerName != ''
+        && request.resource.data.buyerPhone is string
+        && request.resource.data.buyerPhone != ''
+        && request.resource.data.sellerId is string
+        && request.resource.data.sellerId != ''
+        && request.resource.data.sourceMarketId is string
+        && request.resource.data.sourceMarketId != ''
+        && request.resource.data.destinationMarketId is string
+        && request.resource.data.destinationMarketId != '';
+
+      // Only the seller can update order status
+      // Only status and inventoryAdjusted may change
+      // buyerId, sellerId, items, pricing fields are all immutable
+      allow update: if request.auth != null
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.buyerId == resource.data.buyerId
+        && request.resource.data.items == resource.data.items
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inventoryAdjusted'])
+        && request.resource.data.status is string;
+    }
+  }
+}

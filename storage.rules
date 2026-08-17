@@ -1,0 +1,22 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Product images under products/{sellerId}/{productId}/image
+    match /products/{sellerId}/{productId}/{allPaths=**} {
+      // Anyone can read product images (public marketplace)
+      allow read: if true;
+
+      // Only the authenticated seller can upload/manage images under their own path
+      allow write: if request.auth != null
+        && request.auth.uid == sellerId
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      allow delete: if request.auth != null
+        && request.auth.uid == sellerId;
+    }
+  }
+}
