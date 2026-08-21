@@ -10,6 +10,7 @@ interface ProductImageProps {
 
 export function ProductImage({ src, alt, className = "" }: ProductImageProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   if (!src || failed) {
     return (
@@ -17,7 +18,10 @@ export function ProductImage({ src, alt, className = "" }: ProductImageProps) {
         src={DEFAULT_PRODUCE_IMAGE}
         alt={alt}
         loading="lazy"
+        decoding="async"
         className={className}
+        width={400}
+        height={300}
       />
     );
   }
@@ -27,7 +31,11 @@ export function ProductImage({ src, alt, className = "" }: ProductImageProps) {
       src={src}
       alt={alt}
       loading="lazy"
-      className={className}
+      decoding="async"
+      width={400}
+      height={300}
+      className={`${className} ${!loaded ? "bg-stone-100" : ""}`}
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
     />
   );

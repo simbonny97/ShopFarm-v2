@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Loader2 } from "lucide-react";
-import type { ProductInput } from "@/types";
-import type { Product } from "@/types";
+import type { Product, ProductInput } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { useProducts } from "@/context/ProductsContext";
 import { useToast } from "@/context/ToastContext";

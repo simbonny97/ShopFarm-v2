@@ -10,13 +10,23 @@ export function Layout() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-page">
+      <a
+        href="#main-content"
+        className="sr-only z-[70] rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       {message && (
-        <div className="fixed inset-x-0 top-0 z-[60] bg-brand-700 px-4 py-2.5 text-center text-xs font-bold text-white shadow-md">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-0 top-0 z-[60] bg-brand-700 px-4 py-2.5 text-center text-xs font-bold text-white shadow-md"
+        >
           {message}
         </div>
       )}
       <Header />
-      <main className="flex-1 pb-16 md:pb-0">
+      <main id="main-content" className="flex-1 pb-16 md:pb-0">
         <Outlet />
       </main>
       <Footer />

@@ -8,9 +8,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { onAuthStateChanged, type Unsubscribe } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "@/Lib/firebase";
 import type { AuthUser, LoginPayload, SignupPayload } from "@/types";
 import {
-  getCurrentUser,
   login as loginRequest,
   logout as logoutRequest,
   signup as signupRequest,
@@ -32,15 +34,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    getCurrentUser()
-      .then((current) => {
-        if (active) setUser(current);
-      })
-      .finally(() => {
+    const unsubscribe: Unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!active) return;
+
+      if (!firebaseUser) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const userSnap = await getDoc(doc(db, "users", firebaseUser.uid));
+        if (!active) return;
+
+        if (userSnap.exists()) {
+          const data = userSnap.data();
+          setUser({
+            uid: firebaseUser.uid,
+            email: data.email ?? firebaseUser.email ?? "",
+            fullName: data.fullName ?? "",
+            phone: data.phone ?? "",
+            role: data.role ?? "buyer",
+          });
+        } else {
+          setUser(null);
+        }
+      } catch {
+        if (active) setUser(null);
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    });
+
     return () => {
       active = false;
+      unsubscribe?.();
     };
   }, []);
 

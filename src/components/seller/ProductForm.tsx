@@ -1,4 +1,4 @@
-import { useState, useRef, type FormEvent, type ChangeEvent } from "react";
+import { useState, useRef, useEffect, type FormEvent, type ChangeEvent } from "react";
 import { ImageIcon, Upload, X } from "lucide-react";
 import type { Product, ProductInput } from "@/types";
 import { MARKETS } from "@/constants/markets";
@@ -6,12 +6,11 @@ import { PRODUCT_CATEGORIES } from "@/data/marketplace";
 import { ProductImage } from "@/components/ui/ProductImage";
 import {
   uploadProductImage,
-  deleteProductImage,
+  normalizeImageType,
+  validateImageFile,
   type UploadProgress,
+  type UploadHandle,
 } from "@/services/storageService";
-
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_SIZE = 5 * 1024 * 1024;
 
 interface ProductFormProps {
   initial?: Product;
@@ -51,29 +50,39 @@ export function ProductForm({
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadHandleRef = useRef<UploadHandle | null>(null);
+  const previewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      if (uploadHandleRef.current) uploadHandleRef.current.cancel();
+    };
+  }, []);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const raw = e.target.files?.[0];
+    if (!raw) return;
 
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setError("Only JPEG, PNG and WEBP images are accepted.");
-      return;
-    }
-    if (file.size > MAX_SIZE) {
-      setError("Image must be under 5 MB.");
+    const file = normalizeImageType(raw);
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
     setError(null);
-    setImageFile(file);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     const preview = URL.createObjectURL(file);
+    previewRef.current = preview;
+    setImageFile(file);
     setImagePreview(preview);
   };
 
   const clearImage = () => {
     setImageFile(null);
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
     setImagePreview(null);
     setImageUrl("");
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -113,7 +122,7 @@ export function ProductForm({
     const market = MARKETS.find((c) => c.id === marketId);
     setError(null);
     setSubmitting(true);
-    let uploadedImage = false;
+    const productId = initial?.id ?? `prod-${Date.now()}`;
 
     try {
       let finalImageUrl = imageUrl;
@@ -121,15 +130,15 @@ export function ProductForm({
       if (imageFile) {
         setUploading(true);
         setUploadProgress({ percentage: 0 });
-        const productId = initial?.id ?? `prod-${Date.now()}`;
-        finalImageUrl = await uploadProductImage(
+        const handle = uploadProductImage(
           imageFile,
           defaultSellerId,
           productId,
           setUploadProgress
         );
+        uploadHandleRef.current = handle;
+        finalImageUrl = await handle.promise;
         setUploading(false);
-        uploadedImage = true;
       }
 
       await onSubmit({
@@ -147,13 +156,9 @@ export function ProductForm({
         sellerName: initial?.sellerName ?? defaultSellerName,
       });
     } catch (err) {
-      if (uploadedImage && !initial?.id) {
-        const productId = `prod-${Date.now()}`;
-        deleteProductImage(defaultSellerId, productId).catch(() => {});
-      }
-      setError(
-        err instanceof Error ? err.message : "Could not save the product."
-      );
+      console.error("[ProductForm] handleSubmit error:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(`Upload failed: ${msg}`);
       setUploading(false);
     } finally {
       setSubmitting(false);
@@ -197,7 +202,7 @@ export function ProductForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="productPrice" className="mb-1.5 block text-sm font-semibold text-brand-950">
             Price (NGN) <span className="text-red-500">*</span>
@@ -254,7 +259,7 @@ export function ProductForm({
         </select>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="productCategory" className="mb-1.5 block text-sm font-semibold text-brand-950">
             Category

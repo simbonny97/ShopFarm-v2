@@ -1,34 +1,24 @@
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  type Unsubscribe,
+} from "firebase/auth";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { auth, db } from "@/Lib/firebase";
 import type { AuthUser, LoginPayload, SignupPayload } from "@/types";
 
 /**
- * Phase 1.5 dev-only adapter.
+ * Phase 2 — Firebase Authentication adapter.
  *
- * This simulates a session in localStorage using only the data the user
- * enters — no hard-coded accounts. It exists so the UI flow can be exercised
- * before Firebase is wired up.
- *
- * Phase 2 replaces the bodies of these functions with Firebase Authentication:
- *   signup  → createUserWithEmailAndPassword + setDoc(users/{uid}, { role, ... })
- *   login   → signInWithEmailAndPassword
- *   logout  → signOut
- *   current → onAuthStateChanged
- * The function signatures (and the AuthContext) will not change.
+ * signup  → createUserWithEmailAndPassword + setDoc(users/{uid}, { role, ... })
+ * login   → signInWithEmailAndPassword + getDoc(users/{uid})
+ * logout  → signOut
+ * current → onAuthStateChanged (one-shot)
  */
 
-const STORAGE_KEY = "shopfarm.auth";
-
-function readSession(): AuthUser | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeSession(user: AuthUser): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-}
+const USERS = "users";
 
 export async function signup(payload: SignupPayload): Promise<AuthUser> {
   const email = payload.email.trim().toLowerCase();
@@ -38,19 +28,30 @@ export async function signup(payload: SignupPayload): Promise<AuthUser> {
   if (payload.password.length < 6) {
     throw new Error("Password must be at least 6 characters.");
   }
-  const existing = readSession();
-  if (existing && existing.email === email) {
-    throw new Error("An account with this email already exists.");
-  }
-  const user: AuthUser = {
-    uid: `dev-${Date.now()}`,
+
+  const credential = await createUserWithEmailAndPassword(
+    auth,
+    email,
+    payload.password
+  );
+
+  const uid = credential.user.uid;
+
+  await setDoc(doc(db, USERS, uid), {
+    fullName: payload.fullName.trim(),
+    email,
+    phone: payload.phone.trim(),
+    role: payload.role,
+    createdAt: Date.now(),
+  });
+
+  return {
+    uid,
     email,
     fullName: payload.fullName.trim(),
     phone: payload.phone.trim(),
     role: payload.role,
   };
-  writeSession(user);
-  return user;
 }
 
 export async function login(payload: LoginPayload): Promise<AuthUser> {
@@ -58,17 +59,67 @@ export async function login(payload: LoginPayload): Promise<AuthUser> {
   if (!email || !payload.password) {
     throw new Error("Please enter your email and password.");
   }
-  const user = readSession();
-  if (!user || user.email !== email) {
-    throw new Error("No account found for this email. Please sign up first.");
+
+  const credential = await signInWithEmailAndPassword(
+    auth,
+    email,
+    payload.password
+  );
+
+  const uid = credential.user.uid;
+  const userSnap = await getDoc(doc(db, USERS, uid));
+
+  if (!userSnap.exists()) {
+    throw new Error("User profile not found. Please sign up again.");
   }
-  return user;
+
+  const data = userSnap.data();
+
+  return {
+    uid,
+    email: data.email ?? credential.user.email ?? email,
+    fullName: data.fullName ?? "",
+    phone: data.phone ?? "",
+    role: data.role ?? "buyer",
+  };
 }
 
 export async function logout(): Promise<void> {
-  localStorage.removeItem(STORAGE_KEY);
+  await signOut(auth);
 }
 
+/**
+ * One-shot read of the current Firebase Auth user.
+ * Returns null if no user is signed in.
+ */
 export async function getCurrentUser(): Promise<AuthUser | null> {
-  return readSession();
+  return new Promise<AuthUser | null>((resolve) => {
+    const unsubscribe: Unsubscribe = onAuthStateChanged(
+      auth,
+      async (firebaseUser) => {
+        unsubscribe();
+        if (!firebaseUser) {
+          resolve(null);
+          return;
+        }
+        try {
+          const userSnap = await getDoc(doc(db, USERS, firebaseUser.uid));
+          if (!userSnap.exists()) {
+            resolve(null);
+            return;
+          }
+          const data = userSnap.data();
+          resolve({
+            uid: firebaseUser.uid,
+            email: data.email ?? firebaseUser.email ?? "",
+            fullName: data.fullName ?? "",
+            phone: data.phone ?? "",
+            role: data.role ?? "buyer",
+          });
+        } catch {
+          resolve(null);
+        }
+      }
+    );
+  });
 }

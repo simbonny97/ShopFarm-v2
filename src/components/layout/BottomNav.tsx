@@ -14,7 +14,7 @@ interface BottomNavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  end?: boolean;
+  matchExact?: boolean;
 }
 
 export function BottomNav() {
@@ -22,7 +22,7 @@ export function BottomNav() {
   const location = useLocation();
 
   const items: BottomNavItem[] = [
-    { to: "/", label: "Home", icon: Home, end: true },
+    { to: "/", label: "Home", icon: Home, matchExact: true },
     { to: "/marketplace", label: "Marketplace", icon: Store },
     { to: "/markets", label: "Markets", icon: MapPin },
     user?.role === "seller"
@@ -31,10 +31,19 @@ export function BottomNav() {
     { to: "/account", label: "Account", icon: User },
   ];
 
-  const isSellerDashboardActive =
-    location.pathname.startsWith("/seller") &&
-    !location.pathname.startsWith("/seller/products") &&
-    !location.pathname.startsWith("/seller/orders");
+  const isActive = (item: BottomNavItem) => {
+    if (item.to === "/seller") {
+      return (
+        location.pathname.startsWith("/seller") &&
+        !location.pathname.startsWith("/seller/products") &&
+        !location.pathname.startsWith("/seller/orders")
+      );
+    }
+    if (item.matchExact) {
+      return location.pathname === item.to;
+    }
+    return location.pathname.startsWith(item.to);
+  };
 
   return (
     <nav
@@ -43,16 +52,13 @@ export function BottomNav() {
     >
       <ul className="mx-auto flex h-16 max-w-lg items-stretch justify-around px-2">
         {items.map((item) => {
-          const active =
-            item.to === "/seller"
-              ? isSellerDashboardActive
-              : location.pathname === item.to;
+          const active = isActive(item);
           const Icon = item.icon;
           return (
             <li key={item.to} className="flex flex-1">
               <NavLink
                 to={item.to}
-                end={item.end}
+                end={item.matchExact}
                 aria-current={active ? "page" : undefined}
                 className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[0.65rem] font-semibold transition-colors ${
                   active ? "text-brand-700" : "text-stone-500"

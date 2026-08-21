@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "seed": "npx tsx scripts/seedProducts.ts",
+    "verify:seed": "npx tsx scripts/verifySeed.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
