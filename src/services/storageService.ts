@@ -27,27 +27,26 @@ export function normalizeImageType(file: File): File {
 
 export function validateImageFile(file: File): string | null {
   if (!ACCEPTED_TYPES.includes(file.type)) {
-    return "Only JPEG, PNG and WEBP images are accepted.";
-  }
-  if (file.size > MAX_SIZE) {
-    return "Image must be under 5 MB.";
-  }
-  return null;
-}
-
-export interface UploadHandle {
-  cancel: () => void;
-  promise: Promise<string>;
-}
-
-export function uploadProductImage(
-  file: File,
-  sellerId: string,
-  productId: string,
-  onProgress?: (data: { percentage: number }) => void
-): Promise<string> {
-  return new Promise<string>(async (resolve, reject) => {
+ export const productImageUpload = (file: File, onProgress?: (p: UploadProgress) => void) => {
+  return new Promise<string>((resolve, reject) => {
     const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('folder', 'shopfarm_products'); // removed sellerId
+
+    fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
+      method: 'POST',
+      body: formData,
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (onProgress) onProgress({ percentage: 100 });
+      if (data.secure_url) resolve(data.secure_url);
+      else reject(new Error(data.error?.message || 'Upload failed'));
+    })
+    .catch(err => reject(err));
+  });
+}
     formData.append("file", file);
     formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
     formData.append("folder", `shopfarm/products/${sellerId}/${productId}`);
